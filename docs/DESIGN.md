@@ -2740,8 +2740,26 @@ still end their respective operations; publication and evidence do not finish at
 The rewrite loop checks cancellation before every provider attempt, including the first,
 returns the zero outcome and the context error, and keeps attempts already recorded. The
 provider receives the caller's cancellable context. No interruption terminal is added to
-the closed three-value loop vocabulary. Slice 1 supplies these guarantees for a cancellable
-context; signal wiring and subprocess signal tests are slice 2, so #149 remains open.
+the closed three-value loop vocabulary.
+
+**Signals (#149, slice 2).** The binary supplies that cancellable context. `run` in
+`cmd/hapax` is its whole lifecycle and `main` is only `os.Exit(run(os.Args[1:], cli.Run))`.
+The first SIGINT or SIGTERM cancels the context passed to `cli.Run`; the process does not
+end, and `run` returns `cli.Run`'s code, so an interrupted rewrite exits 3 through the
+diagnostics above. After that first signal the handler is unregistered — asynchronously,
+so a signal sent immediately after the first may still be absorbed — and a later SIGINT or
+SIGTERM then takes the default disposition and ends a shutdown that is not finishing. That
+includes one that has admitted publication, by construction rather than by test: it is the
+accepted cost of being able to stop at all. `run` also unregisters before returning, since a defer in `main` would not
+survive `os.Exit`. A SIGINT inherited as ignored stays ignored, as Go itself treats it: a
+job started with `&` from a non-interactive shell begins that way. Evidence, by scope: the
+real binary signalled while a provider call is in flight publishes nothing and exits 3
+(both signals over both destinations with JSON output, plus SIGINT with `--out` rendered
+for a person); the real binary hung on a full stderr
+pipe is ended by a later signal, resent until it lands; and a re-executed child that goes through `run` with the
+real publisher and store, signalled after the destination is written, records the evidence
+and exits 3 — the last holds the recorder for two seconds, so it establishes that `run` does
+not abandon `cli.Run` within that window, not for any grace period.
 
 Two exposures remain open. A hard kill during staging can leave a `.hapax-*` file holding
 prose at the source's permissions rather than 0600. Cleanup removes only the staging file
