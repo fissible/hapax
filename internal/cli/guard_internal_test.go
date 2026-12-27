@@ -57,6 +57,9 @@ func TestTheCompositionRootCannotReachAroundItsSeams(t *testing.T) {
 			allowGetenv: true,
 			allowedImports: []string{
 				"context", "errors", "fmt", "net", "os", "time",
+				// #149: the binary is what receives SIGINT and SIGTERM, so it is
+				// the one place that turns them into cancellation.
+				"os/signal", "sync", "syscall",
 				"github.com/fissible/hapax/internal/cli",
 				"github.com/fissible/hapax/internal/llm",
 				// The binary owns the real filesystem, so it is the one place

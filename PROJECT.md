@@ -213,6 +213,39 @@ Acquisition and packaging, if a licensed source is ever adopted, are governed by
 
 ## Session handoff notes
 
+### 2026-12-26 (#149 slice 2 — the binary turns signals into cancellation)
+
+Branch `fix/signal-handling`, duet, frozen at `661ca27` (`.duet/signals.{ref,sha256}`).
+Tests mine, implementation codex's; both agree done, and that #149 closes under slice 1's
+declared scope. #151 merged and #130 closed earlier in the session.
+
+**Shape.** `run(args, invoke)` in `cmd/hapax` is the binary's lifecycle; `main` is exactly
+`os.Exit(run(os.Args[1:], cli.Run))`, pinned structurally by `TestMainIsOnlyRun` via
+`types.ExprString` (layout-independent — an exact printed string rejected a correctly
+gofmt'd multiline main). First SIGINT/SIGTERM cancels; a goroutine unregisters on
+cancellation; `defer stop()` unregisters before return; an inherited ignored SIGINT is not
+registered. Recorded in DESIGN under "Signals (#149, slice 2)".
+
+**Phase 1 took four codex rounds, and the decisive move was codex running mutants AND a
+correct implementation against my tests.** Six mutants: immediate exit on cancellation,
+plain NotifyContext never unregistering, main wrapping cli.Run before handing it to run,
+truncated publisher output, a 250ms grace-then-abandon, and a sync.Once variant the import
+guard wrongly rejected. The correct implementation exposed two test defects of mine:
+an undrained request body keeps `r.Context()` live after the client cancels, and
+`PublishedParagraphs` counts DISTINCT hashes, so a shared store cannot show a second
+identical publication.
+
+**Verification trap worth remembering:** `go test -overlay` is invisible to anything that
+reads files itself — `buildBinary`'s `go build` and `parser.ParseFile` — so overlays cannot
+verify real-binary or structural tests. Swap the file physically and `git checkout` it back.
+
+**Declared, not tested:** a later signal ending a shutdown that has already admitted
+publication (follows by construction); a grace period longer than the after-admission
+test's two-second hold. Out of scope as before: hard-kill staging leftovers, failures after
+filesystem publication, crash recovery.
+
+**Next:** #123, #122, #118 (unchanged from slice 1's list).
+
 ### 2026-10-05 (#130 — a cancelled request that completes)
 
 Branch `fix/cancelled-request-error`, duet, frozen at `5497e4c`
